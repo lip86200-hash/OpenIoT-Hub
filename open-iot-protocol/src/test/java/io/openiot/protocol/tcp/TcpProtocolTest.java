@@ -27,11 +27,10 @@ class TcpProtocolTest {
 
         // 1. 垃圾前缀 + 半包 + 粘包测试
         ByteBuf combined = Unpooled.buffer();
-        combined.writeBytes(new byte[]{0x00, (byte) 0xFF, 0x12}); // 垃圾前缀
+        combined.writeBytes(new byte[]{0x00, (byte) 0xFF, 0x12});
         combined.writeBytes(buf1);
         combined.writeBytes(buf2);
 
-        // 拆成 5 字节一份喂入，验证半包重组 + 粘包拆包
         while (combined.readableBytes() > 0) {
             int chunk = Math.min(5, combined.readableBytes());
             channel.writeInbound(combined.readRetainedSlice(chunk));
@@ -60,5 +59,56 @@ class TcpProtocolTest {
         buf2.release();
         combined.release();
         channel.finish();
+    }
+
+    @Test
+    void codec_shouldRejectInvalidVersionOversizedPayloadAndRecoverNextFrame() {
+        EmbeddedChannel channel = new EmbeddedChannel(new TcpFrameDecoder(), new TcpFrameEncoder());
+
+        // 1. 非法版本号 0x02 紧接着一个合法帧，验证解码器能跳过坏帧并同步到下一个合法帧
+        ByteBuf stream = Unpooled.buffer();
+        stream.writeByte(0xAA);
+        stream.writeByte(0x55);
+        stream.writeByte(0x02); // 非法版本
+        stream.writeByte(0x02);
+        stream.writeShort(0);
+        stream.writeInt(100001);
+        stream.writeShort(1);
+        stream.writeShortLE(0x0000);
+
+        // 2. 超长 Payload (9000 > 8192) 非法头
+        stream.writeByte(0xAA);
+        stream.writeByte(0x55);
+        stream.writeByte(0x01);
+        stream.writeByte(0x03);
+        stream.writeShort(9000);
+        stream.writeInt(100001);
+        stream.writeShort(2);
+        stream.writeShortLE(0x0000);
+
+        // 3. 紧随其后的合法心跳帧
+        TcpFrame valid = new TcpFrame(TcpFrame.VERSION_1, TcpFrame.CMD_HEARTBEAT, 100001L, 99, new byte[0]);
+        assertThat(channel.writeOutbound(valid)).isTrue();
+        ByteBuf validBuf = channel.readOutbound();
+        stream.writeBytes(validBuf);
+
+        channel.writeInbound(stream);
+
+        TcpFrame recovered = channel.readInbound();
+        assertThat(recovered).isNotNull();
+        assertThat(recovered.getCmd()).isEqualTo(TcpFrame.CMD_HEARTBEAT);
+        assertThat(recovered.getSequence()).isEqualTo(99);
+        assertThat((Object) channel.readInbound()).isNull();
+
+        validBuf.release();
+        channel.finish();
+    }
+
+    @Test
+    void crc16Modbus_shouldMatchStandardVector() {
+        // 标准 MODBUS CRC16 测试向量: "123456789" -> 0x4B37
+        byte[] input = "123456789".getBytes(StandardCharsets.US_ASCII);
+        int crc = Crc16Modbus.calculate(input, 0, input.length);
+        assertThat(crc).isEqualTo(0x4B37);
     }
 }
