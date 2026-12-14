@@ -1,0 +1,15 @@
+mqtt:
+  host: 127.0.0.1
+  port: 1883
+  product_key: sht30_sensor
+  device_key: sensor001
+  device_secret: replace_with_your_device_secret
+  interval_seconds: 3
+
+tcp:
+  host: 127.0.0.1
+  port: 9001
+  device_num: 100001
+  device_key: sensor002
+  device_secret: replace_with_your_device_secret
+  interval_seconds: 3

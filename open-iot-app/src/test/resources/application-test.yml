@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    driver-class-name: org.h2.Driver
+    url: jdbc:h2:mem:openiot_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:test-schema.sql
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+
+openiot:
+  jwt:
+    secret: Test_JWT_Secret_Key_At_Least_32_Characters_Long_!
+    expiration-seconds: 3600
+  admin:
+    username: admin
+    password: TestAdminPassword123
+  mqtt:
+    enabled: false
+  tcp:
+    enabled: false
